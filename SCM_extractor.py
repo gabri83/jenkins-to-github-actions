@@ -60,6 +60,7 @@ def generate_github_actions_yaml(job_data):
     """
     Generate GitHub Actions YAML configuration from the parsed Jenkins job data.
     """
+    build_steps = '\n        '.join(job_data['build_steps'])
     # Define GitHub Actions YAML template
     yaml_template = f"""
 name: {job_data['job_name']}
@@ -87,7 +88,7 @@ jobs:
 
     - name: Run build steps
       run: |
-        {'\n        '.join(job_data['build_steps'])}
+        {build_steps}
     """
     
     # Add triggers and post-build actions if needed
