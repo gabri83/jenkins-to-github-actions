@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Jenkins → GitHub Actions Converter</title>
+<link rel="stylesheet" href="/static/css/app.css"/>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <span class="logo">🔄 Jenkins → GitHub Actions</span>
+    <span class="subtitle">Paste a Jenkinsfile or config.xml — get a workflow YAML</span>
+  </div>
+</header>
+
+<main>
+  <!-- ── Input panel ───────────────────────────────────────────── -->
+  <section class="panel input-panel">
+    <div class="panel-header">
+      <h2>Input</h2>
+      <div class="samples-row">
+        <span class="label">Samples:</span>
+        <button class="btn-sample" data-sample="01_simple_declarative.xml">Simple declarative XML</button>
+        <button class="btn-sample" data-sample="02_messy_scripted.groovy">Messy scripted Groovy</button>
+        <button class="btn-sample" data-sample="03_credentials_heavy.groovy">Credentials-heavy</button>
+      </div>
+    </div>
+
+    <label for="source-input" class="sr-only">Jenkins source</label>
+    <textarea id="source-input" placeholder="Paste Jenkinsfile (Groovy) or config.xml here…" spellcheck="false"></textarea>
+
+    <div class="input-actions">
+      <button id="btn-convert" class="btn-primary">Convert →</button>
+      <button id="btn-clear" class="btn-secondary">Clear</button>
+    </div>
+  </section>
+
+  <!-- ── Results ───────────────────────────────────────────────── -->
+  <div id="results" class="hidden">
+
+    <!-- Tabs -->
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="side-by-side">Side-by-Side</button>
+      <button role="tab" class="tab" data-tab="yaml">YAML</button>
+      <button role="tab" class="tab" data-tab="plugins">Plugins</button>
+      <button role="tab" class="tab" data-tab="secrets">Secrets</button>
+      <button role="tab" class="tab" data-tab="report">Readiness Report</button>
+      <button role="tab" class="tab" data-tab="pr">Open PR</button>
+    </nav>
+
+    <!-- ── Side-by-side ─────────────────────────────────────────── -->
+    <div class="tab-panel active" id="tab-side-by-side">
+      <div class="side-by-side">
+        <div class="side left-side">
+          <div class="side-header">
+            <span class="badge badge-jenkins">Jenkins</span>
+            <span class="side-title" id="sbs-left-title">Input</span>
+          </div>
+          <pre id="sbs-left" class="code-block"></pre>
+        </div>
+        <div class="divider"></div>
+        <div class="side right-side">
+          <div class="side-header">
+            <span class="badge badge-gha">GitHub Actions</span>
+            <button class="btn-copy btn-sm" id="btn-copy-sbs">Copy YAML</button>
+          </div>
+          <pre id="sbs-right" class="code-block"></pre>
+        </div>
+      </div>
+      <div id="step-legend" class="step-legend">
+        <span class="legend-item"><span class="conf-dot high"></span>High confidence</span>
+        <span class="legend-item"><span class="conf-dot medium"></span>Medium confidence</span>
+        <span class="legend-item"><span class="conf-dot low"></span>Low confidence — hover for detail</span>
+      </div>
+    </div>
+
+    <!-- ── YAML ─────────────────────────────────────────────────── -->
+    <div class="tab-panel hidden" id="tab-yaml">
+      <div class="yaml-toolbar">
+        <span id="actionlint-badge" class="actionlint-badge"></span>
+        <button class="btn-copy btn-sm" id="btn-copy-yaml">Copy YAML</button>
+        <a id="btn-download-yaml" class="btn-secondary btn-sm" download="workflow.yml">Download .yml</a>
+      </div>
+      <pre id="yaml-output" class="code-block yaml-block"></pre>
+    </div>
+
+    <!-- ── Plugins ───────────────────────────────────────────────── -->
+    <div class="tab-panel hidden" id="tab-plugins">
+      <div class="card-grid" id="plugin-cards"></div>
+      <p id="no-plugins" class="empty-msg hidden">No plugins detected.</p>
+    </div>
+
+    <!-- ── Secrets ───────────────────────────────────────────────── -->
+    <div class="tab-panel hidden" id="tab-secrets">
+      <div id="secrets-checklist" class="checklist-panel"></div>
+      <p id="no-secrets" class="empty-msg hidden">No credential references detected.</p>
+    </div>
+
+    <!-- ── Readiness Report ──────────────────────────────────────── -->
+    <div class="tab-panel hidden" id="tab-report">
+      <div class="readiness-header">
+        <div class="score-ring">
+          <svg viewBox="0 0 36 36" class="ring-svg">
+            <path class="ring-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+            <path class="ring-fill" id="ring-fill" stroke-dasharray="0, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+          </svg>
+          <span class="ring-label" id="score-label">0</span>
+        </div>
+        <div class="readiness-summary">
+          <h3>Migration Readiness</h3>
+          <p id="readiness-desc"></p>
+        </div>
+      </div>
+      <table class="readiness-table" id="readiness-table">
+        <thead>
+          <tr><th>Item</th><th>Status</th><th>Reason</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <!-- ── Open PR ───────────────────────────────────────────────── -->
+    <div class="tab-panel hidden" id="tab-pr">
+      <div class="pr-form">
+        <h3>Open a Pull Request</h3>
+        <p class="pr-note">
+          Commits the generated workflow to <code>.github/workflows/</code> on a new branch
+          and opens a PR. Set <code>GH_TOKEN</code> in the server environment before using this.
+        </p>
+        <label>GitHub repo (owner/name)
+          <input id="pr-repo" type="text" placeholder="owner/my-repo"/>
+        </label>
+        <label>Branch name
+          <input id="pr-branch" type="text" placeholder="ci/jenkins-migration"/>
+        </label>
+        <label>Workflow filename (without .yml)
+          <input id="pr-workflow-name" type="text" placeholder="converted-workflow"/>
+        </label>
+        <button id="btn-open-pr" class="btn-primary">Open Pull Request</button>
+        <div id="pr-result" class="pr-result hidden"></div>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+
+  <div id="loading" class="loading hidden">
+    <div class="spinner"></div>
+    <span>Converting…</span>
+  </div>
+
+  <div id="error-banner" class="error-banner hidden"></div>
+
+</main>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
